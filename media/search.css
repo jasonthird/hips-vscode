@@ -168,3 +168,42 @@ mark {
   padding: 4px 22px;
   color: var(--vscode-descriptionForeground);
 }
+
+.index {
+  margin: 2px 12px 6px 22px;
+  padding: 6px 8px;
+  font-size: 12px;
+  border-radius: 3px;
+  background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
+  border: 1px solid var(--vscode-widget-border, transparent);
+}
+.index.hidden { display: none; }
+.index .detail {
+  margin-top: 2px;
+  color: var(--vscode-descriptionForeground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.index .bar {
+  display: none;
+  height: 2px;
+  margin-top: 6px;
+  overflow: hidden;
+  background: var(--vscode-progressBar-background);
+  opacity: 0.25;
+  position: relative;
+}
+.index.busy .bar { display: block; opacity: 1; background: transparent; }
+.index .fill {
+  height: 100%;
+  width: 0;
+  background: var(--vscode-progressBar-background);
+  transition: width 0.3s ease;
+}
+.index .fill.indeterminate {
+  width: 30% !important;
+  animation: slide 1.4s ease-in-out infinite;
+}
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(350%); } }
+.codicon-modifier-spin { animation: spin 1.5s linear infinite; }

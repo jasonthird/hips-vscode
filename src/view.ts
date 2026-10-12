@@ -2,11 +2,14 @@
 //
 // The webview sends one numbered request per (debounced) keystroke. Searches
 // run one at a time per view and always finish on the latest request; replies
-// carry their sequence number so the webview drops anything stale.
+// carry their sequence number so the webview drops anything stale. While a
+// folder indexes, the view shows its progress; when indexing finishes, the
+// latest query runs again so its results reflect the finished index.
 import * as vscode from 'vscode';
 import { HipsClient } from './client';
 import { Located } from './results';
 import { searchAll } from './search';
+import { describe, Workspace } from './workspace';
 
 type ClientSource = () => Promise<HipsClient[] | undefined>;
 
@@ -22,11 +25,43 @@ export class SearchViewProvider implements vscode.WebviewViewProvider {
   private running = false;
   private next: SearchRequest | undefined;
   private pendingQuery: string | undefined;
+  private latest: SearchRequest | undefined;
+  private wasIndexing = false;
+  /** What the webview last rendered (exposed for tests). */
+  rendered: { seq: number; query: string; total: number } | undefined;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
     private readonly clients: ClientSource,
-  ) {}
+    private readonly workspace: Workspace,
+  ) {
+    workspace.onDidChange(() => this.onIndexChange());
+  }
+
+  private onIndexChange(): void {
+    const statuses = this.workspace.statuses();
+    const indexing = statuses.some((s) => s.status.state === 'indexing' || s.status.state === 'starting');
+    this.postIndex();
+    // Finished: rerun the latest query against the finished index.
+    if (this.wasIndexing && !indexing && this.latest?.query.trim()) this.enqueue(this.latest);
+    this.wasIndexing = indexing;
+  }
+
+  private postIndex(): void {
+    const statuses = this.workspace.statuses();
+    this.post({
+      type: 'index',
+      notInstalled: this.workspace.notInstalled,
+      folders: statuses.map(({ folder, status }) => ({
+        folder,
+        state: status.state,
+        percent: status.percent,
+        eta: status.eta,
+        message: status.message,
+        text: describe(status),
+      })),
+    });
+  }
 
   /**
    * Focus the view's input, optionally replacing the query. A selection is
@@ -60,6 +95,10 @@ export class SearchViewProvider implements vscode.WebviewViewProvider {
           this.post({ type: 'config', debounceMs: this.config().get<number>('debounceMs', 80) });
           this.post({ type: 'focus', query: this.pendingQuery });
           this.pendingQuery = undefined;
+          this.postIndex();
+          break;
+        case 'rendered':
+          this.rendered = { seq: message.seq, query: message.query, total: message.total };
           break;
         case 'search':
           this.enqueue(message as SearchRequest);
@@ -75,6 +114,7 @@ export class SearchViewProvider implements vscode.WebviewViewProvider {
   }
 
   private enqueue(request: SearchRequest): void {
+    this.latest = request;
     this.next = request;
     if (!this.running) void this.drain();
   }
@@ -102,8 +142,7 @@ export class SearchViewProvider implements vscode.WebviewViewProvider {
       this.post({ type: 'error', seq, message: 'hips is not installed. Run "hips: Search Code" to set it up.' });
       return;
     }
-    // The first search in a never-indexed folder builds its index.
-    const slow = setTimeout(() => this.post({ type: 'indexing', seq }), 1500);
+    // Searches wait for a folder still indexing; the view shows its progress.
     const started = Date.now();
     try {
       const { items, errors } = await searchAll(clients, query.trim(), include.trim() || undefined);
@@ -118,8 +157,6 @@ export class SearchViewProvider implements vscode.WebviewViewProvider {
       });
     } catch (err) {
       this.post({ type: 'error', seq, message: err instanceof Error ? err.message : String(err) });
-    } finally {
-      clearTimeout(slow);
     }
   }
 
@@ -166,6 +203,10 @@ export class SearchViewProvider implements vscode.WebviewViewProvider {
     <label for="include">files to include</label>
     <input id="include" type="text" placeholder="e.g. src/**/*.rs" spellcheck="false">
   </div>
+</div>
+<div id="index" class="index hidden" role="status" aria-live="polite">
+  <div class="index-text"></div>
+  <div class="bar"><div class="fill"></div></div>
 </div>
 <div id="status" class="status" role="status"></div>
 <div id="results" class="results" role="tree" tabindex="0"></div>

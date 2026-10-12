@@ -8,6 +8,8 @@
   const toggle = document.getElementById('toggle-include');
   const status = document.getElementById('status');
   const results = document.getElementById('results');
+  const index = document.getElementById('index');
+  let indexing = false;
 
   let seq = 0;          // last request sent
   let shown = 0;        // request whose results are on screen
@@ -42,7 +44,50 @@
     vscode.postMessage({ type: 'search', seq, query: query.value, include: include.value });
     if (query.value.trim()) {
       results.classList.add('stale');
-      setStatus('<i class="codicon codicon-loading"></i>');
+      setStatus(indexing
+        ? '<i class="codicon codicon-watch"></i> Your search runs as soon as indexing finishes.'
+        : '<i class="codicon codicon-loading"></i>');
+    }
+  }
+
+  // Index progress for every folder; shown while any folder is busy.
+  function showIndex(message) {
+    const text = index.querySelector('.index-text');
+    const fill = index.querySelector('.fill');
+    if (message.notInstalled) {
+      indexing = false;
+      index.classList.remove('hidden', 'busy');
+      text.innerHTML = '<i class="codicon codicon-warning"></i> hips is not installed. Search to set it up.';
+      fill.style.width = '0';
+      return;
+    }
+    const busy = message.folders.filter((f) => f.state === 'indexing' || f.state === 'starting');
+    const failed = message.folders.filter((f) => f.state === 'error');
+    const wasIndexing = indexing;
+    indexing = busy.length > 0;
+    if (!busy.length && !failed.length) {
+      index.classList.add('hidden');
+      return;
+    }
+    index.classList.remove('hidden');
+    index.classList.toggle('busy', indexing);
+    const multi = message.folders.length > 1;
+    if (indexing) {
+      const f = busy[0];
+      // The bar shows overall progress; the text says what is happening and,
+      // once measurable, how long is left. No second percentage to reconcile.
+      const eta = f.eta ? ` · ${escape(f.eta)}` : '';
+      text.innerHTML = `<i class="codicon codicon-sync codicon-modifier-spin"></i> ` +
+        `Indexing${multi ? ' ' + escape(f.folder) : ''}${eta}` +
+        `<div class="detail">${escape(f.message || 'Preparing')}</div>`;
+      fill.style.width = f.percent !== undefined ? `${Math.max(2, f.percent)}%` : '0';
+      fill.classList.toggle('indeterminate', f.percent === undefined);
+      if (!wasIndexing && query.value.trim() && results.classList.contains('stale')) {
+        setStatus('<i class="codicon codicon-watch"></i> Your search runs as soon as indexing finishes.');
+      }
+    } else {
+      text.innerHTML = failed.map((f) => `<i class="codicon codicon-error"></i> ${multi ? escape(f.folder) + ': ' : ''}${escape(f.message || 'Indexing failed')}`).join('<br>');
+      fill.style.width = '0';
     }
   }
 
@@ -237,14 +282,16 @@
       case 'step':
         step(message.delta);
         break;
-      case 'indexing':
-        if (message.seq === seq) setStatus('<i class="codicon codicon-loading"></i> Indexing this folder (first search only)…');
+      case 'index':
+        showIndex(message);
         break;
       case 'results':
-        // Drop replies to superseded requests; only the newest is shown.
-        if (message.seq < seq || message.seq <= shown) return;
+        // Drop replies to superseded requests. The newest may render again:
+        // the extension reruns it when indexing finishes.
+        if (message.seq < seq) return;
         shown = message.seq;
         render(message);
+        vscode.postMessage({ type: 'rendered', seq: message.seq, query: message.query, total: message.total });
         break;
       case 'error':
         if (message.seq < seq) return;
