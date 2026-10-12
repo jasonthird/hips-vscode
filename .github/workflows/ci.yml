@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    # Linux hips builds target Arch only, so the integration test runs on macOS.
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run compile
+      - name: Fetch the pinned hips release
+        run: node scripts/fetch-hips.js aarch64-apple-darwin
+      - name: Integration test in VS Code
+        run: node test/run.js

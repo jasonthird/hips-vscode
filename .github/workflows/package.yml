@@ -1,0 +1,62 @@
+name: Package
+
+# One .vsix per platform with the pinned hips release (package.json "hips")
+# bundled in bin/, plus a universal .vsix that uses an installed hips.
+# Manual runs produce artifacts; v* tags also publish a GitHub release.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { vscode: darwin-arm64, rust: aarch64-apple-darwin }
+          - { vscode: darwin-x64, rust: x86_64-apple-darwin }
+          - { vscode: linux-x64, rust: x86_64-unknown-linux-gnu }
+          - { vscode: win32-x64, rust: x86_64-pc-windows-msvc }
+          - { vscode: universal, rust: '' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run compile
+      - name: Bundle hips
+        if: matrix.rust
+        run: node scripts/fetch-hips.js ${{ matrix.rust }}
+      - name: Package
+        run: |
+          mkdir -p dist
+          if [ "${{ matrix.vscode }}" = universal ]; then
+            npx vsce package --no-dependencies -o dist/hips-search-universal.vsix
+          else
+            npx vsce package --no-dependencies --target ${{ matrix.vscode }} -o dist/
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vsix-${{ matrix.vscode }}
+          path: dist/*.vsix
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: vsix-*
+          merge-multiple: true
+          path: dist
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.vsix --verify-tag --title "$GITHUB_REF_NAME" --notes 'Install the .vsix for your platform with `code --install-extension <file>`; the universal package uses an installed hips.'

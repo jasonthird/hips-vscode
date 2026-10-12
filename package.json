@@ -1,0 +1,163 @@
+{
+  "name": "hips-search",
+  "displayName": "hips code search",
+  "description": "Hybrid BM25 + CodeRankEmbed code search: describe what the code does and jump to it.",
+  "version": "0.1.0",
+  "publisher": "hips",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jasonthird/hips-vscode"
+  },
+  "engines": {
+    "vscode": "^1.101.0"
+  },
+  "categories": [
+    "Other",
+    "AI"
+  ],
+  "keywords": [
+    "search",
+    "semantic search",
+    "code search",
+    "embeddings"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "commands": [
+      {
+        "command": "hips.search",
+        "title": "Search Code",
+        "category": "hips",
+        "icon": "$(search)"
+      },
+      {
+        "command": "hips.searchSelection",
+        "title": "Search Code for Selection",
+        "category": "hips"
+      },
+      {
+        "command": "hips.quickSearch",
+        "title": "Go to Code\u2026",
+        "category": "hips"
+      },
+      {
+        "command": "hips.reindex",
+        "title": "Rebuild Index",
+        "category": "hips",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "hips.showLog",
+        "title": "Show Log",
+        "category": "hips"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "hips.search",
+        "key": "ctrl+shift+alt+f",
+        "mac": "cmd+shift+alt+f"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "hips.reindex",
+          "when": "view == hips.searchView",
+          "group": "navigation@1"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "hips.searchSelection",
+          "when": "editorHasSelection",
+          "group": "navigation@9"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "hips",
+          "title": "hips",
+          "icon": "media/hips.svg"
+        }
+      ]
+    },
+    "views": {
+      "hips": [
+        {
+          "type": "webview",
+          "id": "hips.searchView",
+          "name": "Search"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "hips",
+      "properties": {
+        "hips.path": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Path to the `hips` binary. Empty: look on `PATH`, then `~/.cargo/bin`."
+        },
+        "hips.topK": {
+          "type": "integer",
+          "default": 30,
+          "minimum": 1,
+          "maximum": 50,
+          "description": "Results per search."
+        },
+        "hips.mode": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "hybrid",
+            "lexical",
+            "semantic"
+          ],
+          "default": "auto",
+          "description": "Retrieval mode. auto uses hybrid when the index has embeddings."
+        },
+        "hips.lexical": {
+          "type": "boolean",
+          "default": false,
+          "description": "Run the server lexical-only: no embedding model download, smaller and faster indexing, no semantic matching."
+        },
+        "hips.debounceMs": {
+          "type": "integer",
+          "default": 80,
+          "minimum": 0,
+          "description": "Delay after typing before searching."
+        }
+      }
+    },
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "hips",
+        "label": "hips code search"
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "node scripts/copy-codicons.js && tsc -p .",
+    "watch": "tsc -watch -p .",
+    "package": "vsce package --no-dependencies",
+    "vscode:prepublish": "npm run compile"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "~1.101.0",
+    "@vscode/codicons": "^0.0.46-24",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^3.0.0",
+    "typescript": "^5.6.0"
+  },
+  "homepage": "https://github.com/jasonthird/hips-vscode#readme",
+  "hips": {
+    "repository": "jasonthird/high-performance-search-engine",
+    "release": "v0.1.0"
+  }
+}
