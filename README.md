@@ -5,11 +5,13 @@ auth tokens") or by an identifier, with results as you type. Ranking is
 [hips](https://github.com/jasonthird/high-performance-search-engine)' hybrid
 BM25 + CodeRankEmbed retrieval, running locally.
 
+![Searching the hips repository as you type](docs/demo.gif)
+
 - **Search view** (activity bar, or **Cmd+Shift+Alt+F** / **Ctrl+Shift+Alt+F**):
   live results grouped by file with highlighted snippet lines, like the native
   Search panel. Arrow keys move through hits and preview them; Enter opens.
   The `…` toggle adds a *files to include* glob. With a selection, the shortcut
-  searches for it.
+  searches for it. F4 and Shift+F4 step through hits with a preview.
 - **Go to Code…**: a Quick Pick for jumping straight to a hit.
 - **Copilot / agent mode**: the extension registers hips as an MCP server, one
   per workspace folder, so Copilot can call `search_code`, `index_status` and

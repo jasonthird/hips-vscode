@@ -38,6 +38,18 @@
         "category": "hips"
       },
       {
+        "command": "hips.nextResult",
+        "title": "Next Search Result",
+        "category": "hips",
+        "enablement": "hips.hasResults"
+      },
+      {
+        "command": "hips.previousResult",
+        "title": "Previous Search Result",
+        "category": "hips",
+        "enablement": "hips.hasResults"
+      },
+      {
         "command": "hips.quickSearch",
         "title": "Go to Code\u2026",
         "category": "hips"
@@ -59,6 +71,16 @@
         "command": "hips.search",
         "key": "ctrl+shift+alt+f",
         "mac": "cmd+shift+alt+f"
+      },
+      {
+        "command": "hips.nextResult",
+        "key": "f4",
+        "when": "hips.hasResults && !hasSearchResult"
+      },
+      {
+        "command": "hips.previousResult",
+        "key": "shift+f4",
+        "when": "hips.hasResults && !hasSearchResult"
       }
     ],
     "menus": {

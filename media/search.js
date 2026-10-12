@@ -71,7 +71,24 @@
     };
   }
 
+  let hasResults = false;
+  function reportResults(value) {
+    if (value !== hasResults) vscode.postMessage({ type: 'hasResults', value: (hasResults = value) });
+  }
+
+  // Next/previous hit across files, expanding collapsed ones (F4 / Shift+F4).
+  function step(delta) {
+    const hits = rows.filter((r) => r._open);
+    if (!hits.length) return;
+    const at = hits.indexOf(rows[selected]);
+    const next = hits[at < 0 ? (delta > 0 ? 0 : hits.length - 1) : (at + delta + hits.length) % hits.length];
+    const head = next.parentElement.previousElementSibling;
+    if (head.classList.contains('collapsed')) collapse(head, false);
+    select(rows.indexOf(next), true);
+  }
+
   function render(message) {
+    reportResults(message.files.length > 0);
     results.classList.remove('stale');
     results.innerHTML = '';
     rows = [];
@@ -214,7 +231,11 @@
           schedule(true);
         }
         query.focus();
-        query.select();
+        if (message.selectAll === false) query.setSelectionRange(query.value.length, query.value.length);
+        else query.select();
+        break;
+      case 'step':
+        step(message.delta);
         break;
       case 'indexing':
         if (message.seq === seq) setStatus('<i class="codicon codicon-loading"></i> Indexing this folder (first search only)…');
@@ -231,6 +252,7 @@
         results.classList.remove('stale');
         results.innerHTML = '';
         rows = [];
+        reportResults(false);
         setStatus(`<span class="error">${escape(message.message)}</span>`);
         break;
     }

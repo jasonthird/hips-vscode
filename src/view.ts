@@ -28,15 +28,24 @@ export class SearchViewProvider implements vscode.WebviewViewProvider {
     private readonly clients: ClientSource,
   ) {}
 
-  /** Focus the view's input, optionally replacing the query (e.g. with the selection). */
-  async focus(query?: string): Promise<void> {
+  /**
+   * Focus the view's input, optionally replacing the query. A selection is
+   * selected in the input (like Find in Files); a query passed by a caller
+   * leaves the cursor at its end.
+   */
+  async focus(query?: string, selectAll = true): Promise<void> {
     this.pendingQuery = query;
     await vscode.commands.executeCommand(`${SearchViewProvider.id}.focus`);
     if (this.view) {
       this.view.show(false);
-      this.post({ type: 'focus', query });
+      this.post({ type: 'focus', query, selectAll });
       this.pendingQuery = undefined;
     }
+  }
+
+  /** Step to the next or previous hit and preview it (F4 / Shift+F4). */
+  step(delta: 1 | -1): void {
+    this.post({ type: 'step', delta });
   }
 
   resolveWebviewView(view: vscode.WebviewView): void {
@@ -54,6 +63,9 @@ export class SearchViewProvider implements vscode.WebviewViewProvider {
           break;
         case 'search':
           this.enqueue(message as SearchRequest);
+          break;
+        case 'hasResults':
+          void vscode.commands.executeCommand('setContext', 'hips.hasResults', message.value);
           break;
         case 'open':
           void this.open(message.uri, message.start, message.end, message.preview);

@@ -29,8 +29,12 @@ export function activate(context: vscode.ExtensionContext): HipsApi {
     vscode.window.registerWebviewViewProvider(SearchViewProvider.id, view, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
-    // Like the native Find in Files: focus the view, seeded with the selection.
-    vscode.commands.registerCommand('hips.search', () => view.focus(selection())),
+    // Like the native Find in Files: focus the view, seeded with the selection,
+    // or with a query passed by a keybinding or another extension.
+    vscode.commands.registerCommand('hips.search', (query?: unknown) =>
+      typeof query === 'string' ? view.focus(query, false) : view.focus(selection())),
+    vscode.commands.registerCommand('hips.nextResult', () => view.step(1)),
+    vscode.commands.registerCommand('hips.previousResult', () => view.step(-1)),
     vscode.commands.registerCommand('hips.searchSelection', () => view.focus(selection())),
     vscode.commands.registerCommand('hips.quickSearch', async () => {
       const ready = await workspaceClients();
