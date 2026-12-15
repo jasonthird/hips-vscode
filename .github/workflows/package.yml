@@ -1,15 +1,45 @@
 name: Package
 
-# One .vsix per platform with the pinned hips release (package.json "hips")
-# bundled in bin/, plus a universal .vsix that uses an installed hips.
-# Manual runs produce artifacts; v* tags also publish a GitHub release.
+# One .vsix per platform with a hips release bundled in bin/, plus a
+# universal .vsix that downloads hips (or uses an installed one). The bundled
+# release is resolved once for every platform: the workflow input, else
+# package.json "hips.release" ("latest": the newest published v* release with
+# archives for all four targets). Installed extensions then keep hips current
+# on their own (src/updater.ts). Manual runs produce artifacts; v* tags also
+# publish a GitHub release.
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      hips_release:
+        description: hips release to bundle (a v* tag, or "latest")
+        required: false
+        default: ''
 
 jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.resolve.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run compile
+      - id: resolve
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HIPS_RELEASE: ${{ inputs.hips_release }}
+        run: |
+          release=$(node scripts/fetch-hips.js --resolve aarch64-apple-darwin x86_64-apple-darwin x86_64-unknown-linux-gnu x86_64-pc-windows-msvc)
+          echo "bundling hips $release"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+
   package:
+    needs: resolve
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -27,8 +57,11 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm run compile
-      - name: Bundle hips
+      - name: Bundle hips ${{ needs.resolve.outputs.release }}
         if: matrix.rust
+        env:
+          HIPS_RELEASE: ${{ needs.resolve.outputs.release }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/fetch-hips.js ${{ matrix.rust }}
       - name: Package
         run: |

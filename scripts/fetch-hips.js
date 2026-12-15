@@ -1,37 +1,42 @@
-// Download the pinned hips release archive for a target into bin/:
+// Bundle a hips release archive for a target into bin/:
 //   node scripts/fetch-hips.js <rust-target>
-// The release and repository come from package.json "hips". The archive's
-// SHA-256 sidecar is checked before anything is extracted.
-const crypto = require('crypto');
+// or print the release that would be bundled for every given target:
+//   node scripts/fetch-hips.js --resolve <rust-target>...
+// The release is HIPS_RELEASE, else package.json "hips.release": a v* tag, or
+// "latest" for the newest published release that has archives for the
+// target(s). The archive's SHA-256 sidecar is checked before anything is
+// extracted, and bin/RELEASE records the tag so the extension's updater knows
+// what it shipped with. Needs `npm run compile` first (uses out/release.js).
+// GITHUB_TOKEN, when set, raises the GitHub API rate limit.
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
 
 const root = path.join(__dirname, '..');
 const { hips } = require(path.join(root, 'package.json'));
-const target = process.argv[2];
-if (!target) throw new Error('usage: fetch-hips.js <rust-target>');
+const { installRelease, latestTag } = require(path.join(root, 'out', 'release.js'));
 
-async function get(url) {
-  const response = await fetch(url, { redirect: 'follow' });
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-  return Buffer.from(await response.arrayBuffer());
+async function resolve(targets) {
+  const wanted = (process.env.HIPS_RELEASE || hips.release || 'latest').trim();
+  if (wanted !== 'latest') return wanted;
+  const tag = await latestTag(targets, { repo: hips.repository, token: process.env.GITHUB_TOKEN });
+  if (!tag) throw new Error(`no published hips release in ${hips.repository} has archives for ${targets.join(', ')}`);
+  return tag;
 }
 
 async function main() {
-  const base = `https://github.com/${hips.repository}/releases/download/${hips.release}/hips-${target}.tar.gz`;
-  const [archive, sidecar] = await Promise.all([get(base), get(`${base}.sha256`)]);
-  const expected = sidecar.toString().trim().split(/\s+/)[0];
-  const actual = crypto.createHash('sha256').update(archive).digest('hex');
-  if (actual !== expected) throw new Error(`checksum mismatch for hips-${target}.tar.gz`);
+  const args = process.argv.slice(2);
+  if (args[0] === '--resolve') {
+    if (args.length < 2) throw new Error('usage: fetch-hips.js --resolve <rust-target>...');
+    console.log(await resolve(args.slice(1)));
+    return;
+  }
+  const target = args[0];
+  if (!target) throw new Error('usage: fetch-hips.js <rust-target>');
+  const tag = await resolve([target]);
   const bin = path.join(root, 'bin');
   fs.rmSync(bin, { recursive: true, force: true });
-  fs.mkdirSync(bin);
-  const file = path.join(bin, 'hips.tar.gz');
-  fs.writeFileSync(file, archive);
-  execFileSync('tar', ['-xzf', 'hips.tar.gz'], { cwd: bin, stdio: 'inherit' });
-  fs.rmSync(file);
-  console.log(`hips ${hips.release} (${target}) -> bin/: ${fs.readdirSync(bin).join(', ')}`);
+  await installRelease(tag, target, bin, { repo: hips.repository });
+  console.log(`hips ${tag} (${target}) -> bin/: ${fs.readdirSync(bin).join(', ')}`);
 }
 
 main().catch((err) => {

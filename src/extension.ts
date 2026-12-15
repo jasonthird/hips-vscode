@@ -1,8 +1,9 @@
 import * as vscode from 'vscode';
-import { initBinary } from './binary';
+import { initBinary, setInstaller } from './binary';
 import { registerMcpProvider } from './copilot';
 import { Located } from './results';
 import { searchAll, showQuickSearch } from './search';
+import { Updater } from './updater';
 import { SearchViewProvider } from './view';
 import { FolderStatus, Workspace } from './workspace';
 
@@ -19,6 +20,11 @@ export function activate(context: vscode.ExtensionContext): HipsApi {
   initBinary(context);
   const log = vscode.window.createOutputChannel('hips');
   const workspace = new Workspace(log);
+  const updater = new Updater(context, log);
+  setInstaller(async () => {
+    const result = await updater.install();
+    return result.kind === 'updated' ? result.binary : undefined;
+  });
   const clients = () => workspace.clientsWithPrompt();
   const view = new SearchViewProvider(context, clients, workspace);
   const selection = () => {
@@ -29,6 +35,29 @@ export function activate(context: vscode.ExtensionContext): HipsApi {
   context.subscriptions.push(
     log,
     workspace,
+    updater,
+    // A new hips: restart the search servers on it (Copilot's MCP servers
+    // follow through the provider's change event).
+    updater.onDidUpdate((tag) => {
+      workspace.reset();
+      workspace.startBackground();
+      vscode.window.showInformationMessage(`hips ${tag} installed.`);
+    }),
+    vscode.commands.registerCommand('hips.checkForUpdates', async () => {
+      try {
+        const result = await vscode.window.withProgress(
+          { location: vscode.ProgressLocation.Notification, title: 'hips: checking for updates…' },
+          () => updater.check(true),
+        );
+        if (result.kind === 'current') vscode.window.showInformationMessage(`hips is up to date (${result.tag}).`);
+        else if (result.kind === 'unmanaged') {
+          vscode.window.showInformationMessage(
+            `hips at ${result.binary} was installed outside the extension; update it the way you installed it.`);
+        } else if (result.kind === 'skipped') vscode.window.showInformationMessage(`hips: no update: ${result.reason}.`);
+      } catch (err) {
+        vscode.window.showErrorMessage(`hips: update check failed: ${(err as Error).message}`);
+      }
+    }),
     vscode.window.registerWebviewViewProvider(SearchViewProvider.id, view, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
@@ -67,9 +96,10 @@ export function activate(context: vscode.ExtensionContext): HipsApi {
       }
     }),
   );
-  registerMcpProvider(context);
+  registerMcpProvider(context, updater.onDidUpdate);
   // Index in the background as soon as the window opens.
   workspace.startBackground();
+  updater.start();
 
   return {
     async search(query: string, pathGlob?: string) {

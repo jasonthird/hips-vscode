@@ -31,13 +31,25 @@ code --install-extension hips-search-darwin-arm64-0.1.0.vsix
 Platform packages bundle the `hips` binary and its tree-sitter grammars:
 macOS arm64/x64, Windows x64, Linux x64 (built on Arch Linux; other
 distributions should use the universal package with a locally built hips).
-The universal package uses a `hips` you install yourself:
+The universal package downloads the latest `hips` release for your platform
+on first start, or uses one you install yourself:
 
 ```sh
 cargo install --locked --git https://github.com/jasonthird/high-performance-search-engine --features semantic
 ```
 
-If no binary is found, the extension offers to run that for you.
+If no binary is found, the extension offers to download a release or run
+that for you.
+
+### Updates
+
+The extension keeps the `hips` it ships or downloads current: about once a
+day it checks this repository's releases, downloads a newer one for your
+platform (SHA-256 checked), and restarts its servers on it. Copies live in
+the extension's global storage, one directory per release; older ones are
+removed. **hips: Check for hips Updates** runs the check now. A `hips` you
+installed yourself (cargo, a distro package) or set in `hips.path` is never
+replaced. Set `hips.autoUpdate` to `false` to turn background updates off.
 
 The first hybrid search downloads the 274 MB CodeRankEmbed model once, and the
 first search in a folder builds its index (seconds to a minute). After that,
@@ -47,7 +59,8 @@ searches take milliseconds. Requires VS Code 1.101 or newer.
 
 | Setting | Default | |
 | --- | --- | --- |
-| `hips.path` | empty | Binary to use. Empty: bundled, then `PATH`, `~/.cargo/bin`, … |
+| `hips.path` | empty | Binary to use. Empty: bundled or auto-updated, then `PATH`, `~/.cargo/bin`, … |
+| `hips.autoUpdate` | true | Download new hips releases in the background (see Updates). |
 | `hips.topK` | 30 | Results per search (max 50). |
 | `hips.mode` | `auto` | `hybrid`, `lexical` or `semantic`; `auto` is hybrid when available. |
 | `hips.lexical` | false | Lexical-only servers: no model download, no semantic matching. |
@@ -74,10 +87,16 @@ npm install
 npm run compile
 node scripts/fetch-hips.js aarch64-apple-darwin   # bundle a released hips in bin/ (optional)
 node test/run.js       # integration test in VS Code, throwaway profile, fixture workspace
+npm run test:unit      # release download/verify/unpack logic, no VS Code
 npm run package        # universal .vsix
 ```
 
 `test/run.js` finds hips from `HIPS_TEST_BINARY`, `bin/`, or `PATH`, and
 downloads VS Code unless `VSCODE_EXECUTABLE` points at an installed one.
-`package.json` → `hips.release` pins the hips release that platform packages
-bundle; the `Package` workflow builds them and publishes on `v*` tags.
+`package.json` → `hips.release` picks the hips release that platform packages
+bundle: `latest` (the newest published `v*` release with archives for every
+platform) or a fixed tag; `HIPS_RELEASE` overrides it, and `bin/RELEASE`
+records what was bundled. `scripts/fetch-hips.js` needs `npm run compile`
+first. The `Package` workflow resolves the release once for all platforms
+(or takes it as a manual-run input), builds the packages, and publishes them
+on `v*` tags.

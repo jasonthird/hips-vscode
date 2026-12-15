@@ -6,12 +6,13 @@ import * as fs from 'fs';
 import * as vscode from 'vscode';
 import { findHips, hipsEnv } from './binary';
 
-export function registerMcpProvider(context: vscode.ExtensionContext): void {
+export function registerMcpProvider(context: vscode.ExtensionContext, binaryChanged: vscode.Event<unknown>): void {
   const changed = new vscode.EventEmitter<void>();
   const version: string = context.extension.packageJSON.version;
   context.subscriptions.push(
     changed,
     vscode.workspace.onDidChangeWorkspaceFolders(() => changed.fire()),
+    binaryChanged(() => changed.fire()),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('hips')) changed.fire();
     }),

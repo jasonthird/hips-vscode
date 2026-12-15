@@ -53,7 +53,7 @@
       },
       {
         "command": "hips.quickSearch",
-        "title": "Go to Code\u2026",
+        "title": "Go to Code…",
         "category": "hips"
       },
       {
@@ -65,6 +65,11 @@
       {
         "command": "hips.showLog",
         "title": "Show Log",
+        "category": "hips"
+      },
+      {
+        "command": "hips.checkForUpdates",
+        "title": "Check for hips Updates",
         "category": "hips"
       }
     ],
@@ -125,7 +130,12 @@
         "hips.path": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Path to the `hips` binary. Empty: look on `PATH`, then `~/.cargo/bin`."
+          "markdownDescription": "Path to the `hips` binary. Empty: the bundled or auto-updated binary, then `PATH`, then `~/.cargo/bin`."
+        },
+        "hips.autoUpdate": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Download new `hips` releases in the background (checked about once a day) and switch to them. Applies to the binary the extension bundles or downloads; a `hips` you installed yourself or set in `hips.path` is never replaced."
         },
         "hips.topK": {
           "type": "integer",
@@ -169,7 +179,8 @@
     "compile": "node scripts/copy-codicons.js && tsc -p .",
     "watch": "tsc -watch -p .",
     "package": "vsce package --no-dependencies",
-    "vscode:prepublish": "npm run compile"
+    "vscode:prepublish": "npm run compile",
+    "test:unit": "node --test test/release.test.js"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
@@ -182,6 +193,6 @@
   "homepage": "https://github.com/jasonthird/hips-vscode#readme",
   "hips": {
     "repository": "jasonthird/high-performance-search-engine",
-    "release": "v0.1.0"
+    "release": "latest"
   }
 }
